@@ -1,1 +1,123 @@
-{}
+{
+    "tokenErrorInvalid": "Неважечки токен",
+    "tokenValid": "Важечки токен",
+    "tokenInputTitle": "Поврзете го овој компјутер",
+    "tokenInputHint": "Токен",
+    "attach": "Поврзи",
+    "learnMore": "Дознај повеќе",
+    "landscapeSkip": "Прескокни засега",
+    "landscapeFilePicker": "Избери датотека...",
+    "buttonNext": "Следно",
+    "buttonSkip": "Прескокни",
+    "buttonBack": "Назад",
+    "appTitle": "Ubuntu Pro за WSL",
+    "tokenErrorEmpty": "Токенот не смее да биде празен",
+    "tokenInputDescription": "Внесете токен од {proLink} или од системскиот администратор",
+    "@tokenInputDescription": {
+        "placeholders": {
+            "proLink": {
+                "type": "String"
+            }
+        }
+    },
+    "applyProToken": "Примени Pro токен",
+    "applyingProToken": "Се применува токенот {token}",
+    "@applyingProToken": {
+        "placeholders": {
+            "token": {
+                "type": "String"
+            }
+        }
+    },
+    "agent": "Позадински агент на Ubuntu Pro",
+    "agentStateStarting": "Позадинскиот агент на Ubuntu Pro се стартува.",
+    "agentStatePingNonResponsive": "Позадинскиот агент на Ubuntu Pro не одговара.",
+    "agentStateInvalid": "Се чека иницијализација на позадинскиот агент на Ubuntu Pro.",
+    "agentStateCannotStart": "Позадинскиот агент на Ubuntu Pro не може да се стартува.",
+    "agentStateUnknownEnv": "Состојбата на позадинскиот агент на Ubuntu Pro не може да се провери. Проверете ги поставките на околината.",
+    "agentStateQuerying": "Се проверува состојбата на позадинскиот агент на Ubuntu Pro.",
+    "agentStateUnreachable": "Се обидувам да го вратам позадинскиот агент на Ubuntu Pro.",
+    "proHeading": "Безбедност за софтвер со отворен код од издавачите на Ubuntu, сега достапна и на Windows. {aboutLink}",
+    "@proHeading": {
+        "placeholders": {
+            "aboutLink": {
+                "type": "String"
+            }
+        }
+    },
+    "getUbuntuPro": "Набави Ubuntu Pro",
+    "ubuntuProEnabled": "Ubuntu Pro е овозможен на овој компјутер",
+    "ubuntuProEnabledInfo": "Сите Ubuntu WSL инстанци имаат пристап до безбедносните функции на Ubuntu Pro.",
+    "manageUbuntuPro": "Управувај со претплатата на Ubuntu Pro",
+    "detachPro": "Одврзи го Ubuntu Pro",
+    "updatingSubscriptionInfo": "Се ажурираат информациите за претплатата.",
+    "purchaseStatusSuccess": "Ви благодариме што се претплативте на Ubuntu Pro.",
+    "purchaseStatusAlreadyPurchased": "Веќе сте претплатени на Pro.",
+    "purchaseStatusUserGaveUp": "Обидот за купување е откажан.",
+    "purchaseStatusNetwork": "Проблем со мрежата го спречи купувањето. Обидете се повторно кога ќе се поврзете.",
+    "purchaseStatusServer": "Нешто тргна наопаку со Microsoft Store. Обидете се повторно подоцна.",
+    "purchaseStatusUnknown": "Непозната грешка при обидот за купување на претплатата. Обидете се да ја рестартирате апликацијава.",
+    "landscapeSkipDescription": "Landscape секогаш можете да го конфигурирате подоцна во оваа апликација",
+    "landscapeSkipRegister": "Регистрирај се во Landscape",
+    "landscapeHeading": "Конфигурирајте ја врската со Landscape за да управувате со вашите Ubuntu WSL инстанци од далечина. {landscapeLink}",
+    "@landscapeHeading": {
+        "placeholders": {
+            "landscapeLink": {
+                "type": "String"
+            }
+        }
+    },
+    "landscapeSetupManual": "Рачна конфигурација",
+    "landscapeSetupManualHint": "Регистрирај се на сервер на Landscape",
+    "landscapeSetupCustom": "Напредна конфигурација",
+    "landscapeSetupCustomHint": "Вчитај сопствена конфигурациска датотека за клиентот на Landscape",
+    "landscapeFQDNLabel": "FQDN на Landscape",
+    "landscapeFQDNError": "Неважечко FQDN. Се очекува целосно квалификувано име на домен или IP адреса.",
+    "landscapeFQDNSaaSError": "FQDN не треба да биде landscape.canonical.com.",
+    "landscapeKeyLabel": "Клуч за регистрација (по избор)",
+    "landscapeSSLKeyLabel": "Јавен SSL клуч на серверот (по избор)",
+    "landscapeFileLabel": "Патека до конфигурациската датотека",
+    "landscapeFileTooLarge": "Конфигурациската датотека е преголема",
+    "landscapeFileEmptyPath": "Мора да се наведе патека",
+    "landscapeFileEmptyContents": "Датотеката не смее да биде празна",
+    "landscapeFileNotFound": "Датотеката не е пронајдена",
+    "landscapeFileIsDir": "Датотеката не може да биде папка",
+    "landscapeFileInvalidFormat": "Датотеката е во неточен формат",
+    "landscapeConfigureButton": "Конфигурирај Landscape",
+    "landscapeApplyError": "Грешка при обидот да се примени конфигурацијата:\n\t{message}",
+    "@landscapeApplyError": {
+        "placeholders": {
+            "message": {
+                "type": "String"
+            }
+        }
+    },
+    "landscapeRegister": "Регистрирај се",
+    "statusBarReportBugTooltip": "Пријави грешка",
+    "statusBarAgentRunningTooltip": "Агентот на Ubuntu Pro работи",
+    "statusBarAgentConnectingTooltip": "Се поврзувам со агентот на Ubuntu Pro...",
+    "statusBarAgentDownTooltip": "Агентот на Ubuntu Pro не е поврзан. Притиснете за да го стартувате агентот.",
+    "landscapeDetails": "Детали",
+    "landscapeProceedAnywayHint": "Продолжете, а обидите да се стигне до серверот на Landscape ќе продолжат во позадина.",
+    "landscapeChangeLaterHint": "Конфигурацијата можете да ја промените во секое време.",
+    "landscapeEditYourConfig": "Уреди ја конфигурацијата",
+    "landscapeProceedAnyway": "Сепак продолжи",
+    "landscapeInvalidConfig": "Неважечка конфигурација на Landscape",
+    "landscapeInvalidConfigContent": "Серверот ја одби поднесената конфигурација. Проверете ги поставките.",
+    "landscapeUnchangedConfig": "Непроменета конфигурација",
+    "landscapeUnreachable": "Landscape не е достапен",
+    "landscapeUnreachableContent": "Не можеше да се воспостави врска со серверот на Landscape.",
+    "landscapeWSLUnavailable": "Функциите на Landscape за WSL се оневозможени",
+    "landscapeWSLUnavailableContent": "Функциите за WSL се оневозможени на серверот на Landscape. Контактирајте со системскиот администратор.",
+    "landscapeUnknownError": "Непозната грешка при поврзувањето со Landscape",
+    "landscapeUnknownErrorContent": "Пријавете го овој инцидент заедно со деталите подолу.",
+    "landscapeAccountNameLabel": "Име на сметката",
+    "landscapeAccountNameError": "Името на сметката не смее да биде празно или \"{reservedAccount}\".",
+    "@landscapeAccountNameError": {
+        "placeholders": {
+            "reservedAccount": {
+                "type": "String"
+            }
+        }
+    }
+}
