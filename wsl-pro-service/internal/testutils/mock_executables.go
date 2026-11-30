@@ -160,12 +160,6 @@ func (m *SystemMock) SetControlArg(arg controlArg) {
 
 // Path prepends FsRoot to a path.
 func (m *SystemMock) Path(path ...string) string {
-	// We need to special case our local certificate to not prepend m.FsRoot to it and modify our idempotent path
-	for _, p := range path {
-		if strings.Contains(p, "idempotent") {
-			return filepath.Join(path...)
-		}
-	}
 	path = append([]string{m.FsRoot}, path...)
 	return filepath.Join(path...)
 }
@@ -590,6 +584,13 @@ func WslPathMock(t *testing.T) {
 			if envExists(WslpathErr) {
 				return exitError
 			}
+
+			// Real wslpath fails on Linux paths, printing only the argument.
+			if strings.HasPrefix(argv[1], "/") && !strings.HasPrefix(argv[1], "//") {
+				fmt.Fprintf(os.Stderr, "wslpath: %s\n", argv[1])
+				return exitError
+			}
+
 			// That's what wslpath returns when it's called with -ua followed by an empty string.
 			cwd, err := os.Getwd()
 			if err != nil {
@@ -597,11 +598,10 @@ func WslPathMock(t *testing.T) {
 			}
 
 			stdout, ok := map[string]string{
-				windowsUserProfileDir:                   linuxUserProfileDir,
-				`D:\Users\TestUser\certificate`:         filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
-				"D:/Users/TestUser/certificate":         filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
-				"/idempotent/path/to/linux/certificate": "/idempotent/path/to/linux/certificate",
-				"":                                      cwd,
+				windowsUserProfileDir:           linuxUserProfileDir,
+				`D:\Users\TestUser\certificate`: filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
+				"D:/Users/TestUser/certificate": filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
+				"":                              cwd,
 			}[argv[1]]
 
 			if !ok {

@@ -182,8 +182,8 @@ func normalizeLandscapeConfig(ctx context.Context, s *System, iniFile *ini.File)
 	return w.String(), didChange, nil
 }
 
-// overrideComputerTitle converts the ssl_public_key field in the Landscape config
-// from a Windows path to a Linux path. Returns true if the value was changed.
+// overrideSSLCertificate converts the ssl_public_key field in the Landscape config from a Windows path
+// to a Linux path, keeping Linux paths as written. Returns true if the value changes.
 func overrideSSLCertificate(ctx context.Context, s *System, section *ini.Section) (bool, error) {
 	const key = "ssl_public_key"
 
@@ -197,6 +197,11 @@ func overrideSSLCertificate(ctx context.Context, s *System, section *ini.Section
 
 	if len(pathWindows) == 0 {
 		// Empty paths are translated by wslpath as the current working directory, which is not what we want.
+		return false, nil
+	}
+
+	// A single leading slash marks a Linux path translated by a previous run; a leading "//" marks a UNC path.
+	if strings.HasPrefix(pathWindows, "/") && !strings.HasPrefix(pathWindows, "//") {
 		return false, nil
 	}
 
