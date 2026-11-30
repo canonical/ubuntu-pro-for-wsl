@@ -313,8 +313,8 @@ func (s *System) findCmdExe() (cmdExe string, err error) {
 			continue // Not enough fields
 		}
 
-		// Filesystem type
-		if fields[2] != "9p" {
+		// WSL mounts Windows drives over either 9p or virtiofs, depending on its configuration.
+		if fields[2] != "9p" && fields[2] != "virtiofs" {
 			continue
 		}
 
