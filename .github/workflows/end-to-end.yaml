@@ -136,12 +136,6 @@ jobs:
       - name: Sanity check WSL version
         run: |
           wsl --version
-      # Enable the virtiofs backend for all WSL2 distros in this job.
-      # .wslconfig is per-user and only takes effect at the next VM start.
-      - name: Enable virtiofs backend
-        run: |
-          Set-Content -Path "$env:USERPROFILE\.wslconfig" -Value "[wsl2]`nvirtiofs=true"
-          wsl --shutdown
       - uses: actions/setup-go@v7
         with:
           cache-dependency-path: go.work
