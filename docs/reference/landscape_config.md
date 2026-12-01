@@ -41,7 +41,8 @@ This section contains settings unique to the Windows-side client. Currently thes
 ## Client
 
 This section contains settings used by both clients. Most keys in this section behave the same way they would on a traditional Landscape setup. Only the following keys behave differently:
-- `ssl_public_key`: This key must be a Windows path. The WSL instances will have this path translated automatically.
+- `ssl_public_key`: This key must be a Windows path. The WSL instances will have this path translated automatically. 
+If the certificate is on a network share, that share must also be accessible inside each WSL instance, otherwise the path translation fails.
 - `computer_title`: This key will be ignored. Instead, each WSL instance will use its Distro name as computer title.
 - `hostagent_uid`: This key will be ignored.
 

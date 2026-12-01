@@ -182,8 +182,8 @@ func normalizeLandscapeConfig(ctx context.Context, s *System, iniFile *ini.File)
 	return w.String(), didChange, nil
 }
 
-// overrideComputerTitle converts the ssl_public_key field in the Landscape config
-// from a Windows path to a Linux path. Returns true if the value was changed.
+// overrideSSLCertificate converts the ssl_public_key field in the Landscape config from a Windows path
+// to a Linux path, keeping Linux paths as written. Returns true if the value changes.
 func overrideSSLCertificate(ctx context.Context, s *System, section *ini.Section) (bool, error) {
 	const key = "ssl_public_key"
 
@@ -200,10 +200,15 @@ func overrideSSLCertificate(ctx context.Context, s *System, section *ini.Section
 		return false, nil
 	}
 
+	// A single leading slash marks a Linux path translated by a previous run; a leading "//" marks a UNC path.
+	if strings.HasPrefix(pathWindows, "/") && !strings.HasPrefix(pathWindows, "//") {
+		return false, nil
+	}
+
 	cmd := s.backend.WslpathExecutable(ctx, "-ua", pathWindows)
 	out, err := runCommand(cmd)
 	if err != nil {
-		return false, fmt.Errorf("could not translate SSL certificate path %q to a WSL path: %v", pathWindows, err)
+		return false, fmt.Errorf("could not translate SSL certificate path %q to a WSL path, the drive or share may not be mounted in this instance: %v", pathWindows, err)
 	}
 
 	pathLinux := s.Path(strings.TrimSpace(string(out)))
