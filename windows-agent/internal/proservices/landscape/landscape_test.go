@@ -117,6 +117,7 @@ func TestConnect(t *testing.T) {
 
 		clientUsesTLS              bool
 		serverUsesTLS              bool
+		serverNoALPN               bool
 		breakLandscapeClientConfig bool
 
 		breakUIDFile bool
@@ -127,9 +128,10 @@ func TestConnect(t *testing.T) {
 		wantDistroSkipped bool
 		wantSingleMessage bool
 	}{
-		"Success":                         {},
-		"Success in non-first contact":    {uid: "123", wantSingleMessage: true},
-		"Success with an SSL certificate": {clientUsesTLS: true, serverUsesTLS: true},
+		"Success":                                          {},
+		"Success in non-first contact":                     {uid: "123", wantSingleMessage: true},
+		"Success with an SSL certificate":                  {clientUsesTLS: true, serverUsesTLS: true},
+		"Success with a server that does not support ALPN": {clientUsesTLS: true, serverUsesTLS: true, serverNoALPN: true},
 
 		// These tests are for the error cases when the error is logged but not returned
 		"Silent error when the config is empty":                   {wantNotConnected: true},
@@ -176,7 +178,12 @@ func TestConnect(t *testing.T) {
 				connErr = status.Error(tc.serverErrorCode, "Mock error")
 			}
 
-			lis, server, mockService := setUpLandscapeMock(t, ctx, "localhost:", p, connErr)
+			setUp := setUpLandscapeMock
+			if tc.serverNoALPN {
+				setUp = setUpLandscapeMockWithoutALPN
+			}
+
+			lis, server, mockService := setUp(t, ctx, "localhost:", p, connErr)
 			defer lis.Close()
 
 			conf := &mockConfig{
@@ -1103,11 +1110,7 @@ func setUpLandscapeMock(t *testing.T, ctx context.Context, addr string, certPath
 
 	var opts []grpc.ServerOption
 	if certPath != "" {
-		cert := filepath.Join(certPath, "cert.pem")
-		key := filepath.Join(certPath, "key.pem")
-
-		serverCert, err := tls.LoadX509KeyPair(cert, key)
-		require.NoError(t, err, "Setup: could not load Landscape mock server credentials")
+		serverCert := loadMockServerKeyPair(t, certPath)
 
 		config := &tls.Config{
 			Certificates: []tls.Certificate{serverCert},
@@ -1117,6 +1120,59 @@ func setUpLandscapeMock(t *testing.T, ctx context.Context, addr string, certPath
 
 		opts = append(opts, grpc.Creds(credentials.NewTLS(config)))
 	}
+
+	server, service = newLandscapeMockServer(t, grpcErr, opts...)
+
+	return lis, server, service
+}
+
+// setUpLandscapeMockWithoutALPN is like setUpLandscapeMock, but the server does not
+// negotiate ALPN, as Landscape servers that don't support it: TLS is terminated by the
+// listener, which advertises no application protocol.
+//
+//nolint:revive // Context goes after testing.T
+func setUpLandscapeMockWithoutALPN(t *testing.T, ctx context.Context, addr string, certPath string, grpcErr error) (lis net.Listener, server *grpc.Server, service *landscapemockservice.Service) {
+	t.Helper()
+
+	var cfg net.ListenConfig
+	rawLis, err := cfg.Listen(ctx, "tcp", addr)
+	require.NoError(t, err, "Setup: can't listen")
+
+	serverCert := loadMockServerKeyPair(t, certPath)
+
+	// No NextProtos: no application protocol is advertised, so none is negotiated.
+	tlsConfig := &tls.Config{
+		Certificates: []tls.Certificate{serverCert},
+		MinVersion:   tls.VersionTLS12,
+	}
+	lis = tls.NewListener(rawLis, tlsConfig)
+
+	// The gRPC server runs plaintext behind the TLS listener: it is handed no credentials,
+	// so gRPC never touches the TLS handshake and cannot advertise "h2" via NextProtos
+	// (as it otherwise always does in its credentials' applyDefaults). TLS below, gRPC
+	// above: exactly the shape of a Landscape server without ALPN support.
+	server, service = newLandscapeMockServer(t, grpcErr)
+
+	return lis, server, service
+}
+
+// loadMockServerKeyPair loads the mock Landscape server certificate and key from certPath.
+func loadMockServerKeyPair(t *testing.T, certPath string) tls.Certificate {
+	t.Helper()
+
+	cert := filepath.Join(certPath, "cert.pem")
+	key := filepath.Join(certPath, "key.pem")
+
+	serverCert, err := tls.LoadX509KeyPair(cert, key)
+	require.NoError(t, err, "Setup: could not load Landscape mock server credentials")
+
+	return serverCert
+}
+
+// newLandscapeMockServer returns a Landscape mock gRPC server and its service, logging to
+// the test output when the test fails.
+func newLandscapeMockServer(t *testing.T, grpcErr error, opts ...grpc.ServerOption) (server *grpc.Server, service *landscapemockservice.Service) {
+	t.Helper()
 
 	h := newSyncedTextHandler(&slog.HandlerOptions{Level: slog.LevelDebug})
 	service = landscapemockservice.New(landscapemockservice.WithLogger(slog.New(h)), landscapemockservice.WithConnectError(grpcErr))
@@ -1133,7 +1189,7 @@ func setUpLandscapeMock(t *testing.T, ctx context.Context, addr string, certPath
 	server = grpc.NewServer(opts...)
 	landscapeapi.RegisterLandscapeHostAgentServer(server, service)
 
-	return lis, server, service
+	return server, service
 }
 
 type syncedTextHandler struct {

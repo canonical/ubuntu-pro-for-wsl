@@ -20,6 +20,7 @@ import (
 	"github.com/ubuntu/gowsl"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	expcredentials "google.golang.org/grpc/experimental/credentials"
 	"gopkg.in/ini.v1"
 )
 
@@ -125,12 +126,30 @@ type transportCredentialsType struct{}
 // InsecureCredentials is the key used in tests for insecure credentials.
 var InsecureCredentials = transportCredentialsType{}
 
+// alpnErrSubstring is the marker gRPC puts in the TLS handshake error when the server does not
+// negotiate ALPN, which HTTP/2 over TLS requires. gRPC does not export a sentinel error to match on.
+const alpnErrSubstring = "missing selected ALPN property"
+
+// isALPNRejection returns true if err is the gRPC handshake error meaning that the server
+// does not negotiate ALPN.
+func isALPNRejection(err error) bool {
+	if err == nil {
+		return false
+	}
+	// It's quite unfortunate that go-grpc doesn't provide a better way discriminate errors due lack of ALPN support.
+	return strings.Contains(err.Error(), alpnErrSubstring)
+}
+
 // transportCredentials reads the Landscape client config to check if a SSL public key is specified.
 //
 // If this credential is not specified, credentials based on the system's certificate pool is returned.
 // If the SSL public key is specified but invalid, an error is returned.
 // If the context has the "InsecureCredentials" key set to "true", insecure credentials are returned (for testing purposes).
-func transportCredentials(ctx context.Context, sslPublicKeyPath string) (cred credentials.TransportCredentials, err error) {
+//
+// If alpnDisabled is true, the returned credentials do not verify that the server negotiates ALPN.
+// Landscape servers support ALPN only opt-in, so the agent connects with verification disabled
+// when the server is known not to negotiate it.
+func transportCredentials(ctx context.Context, sslPublicKeyPath string, alpnDisabled bool) (cred credentials.TransportCredentials, err error) {
 	defer decorate.OnError(&err, "Landscape credentials")
 
 	isInsecure := ctx.Value(InsecureCredentials)
@@ -140,34 +159,36 @@ func transportCredentials(ctx context.Context, sslPublicKeyPath string) (cred cr
 		return insecure.NewCredentials(), nil
 	}
 
+	var certPool *x509.CertPool
 	if sslPublicKeyPath == "" {
-		certPool, err := x509.SystemCertPool()
+		certPool, err = x509.SystemCertPool()
 		if err != nil {
 			return nil, fmt.Errorf("could not load system certificates: %v", err)
 		}
+	} else {
+		log.Infof(ctx, "Landscape: loading server's SSL public key %s", sslPublicKeyPath)
+		cert, err := os.ReadFile(sslPublicKeyPath)
+		if err != nil {
+			return nil, fmt.Errorf("could not load SSL public key file: %v", err)
+		}
 
-		return credentials.NewTLS(&tls.Config{
-			RootCAs:    certPool,
-			MinVersion: tls.VersionTLS12,
-		}), nil
+		certPool = x509.NewCertPool()
+		if ok := certPool.AppendCertsFromPEM(cert); !ok {
+			return nil, fmt.Errorf("failed to add server's certificate to the trust pool: %v", err)
+		}
+
+		log.Infof(ctx, "Landscape: using server's SSL public key %s instead of system's certificate pool", sslPublicKeyPath)
 	}
 
-	log.Infof(ctx, "Landscape: loading server's SSL public key %s", sslPublicKeyPath)
-	cert, err := os.ReadFile(sslPublicKeyPath)
-	if err != nil {
-		return nil, fmt.Errorf("could not load SSL public key file: %v", err)
-	}
-
-	certPool := x509.NewCertPool()
-	if ok := certPool.AppendCertsFromPEM(cert); !ok {
-		return nil, fmt.Errorf("failed to add server's certificate to the trust pool: %v", err)
-	}
-
-	log.Infof(ctx, "Landscape: using server's SSL public key %s instead of system's certificate pool", sslPublicKeyPath)
-	return credentials.NewTLS(&tls.Config{
+	cfg := &tls.Config{
 		RootCAs:    certPool,
 		MinVersion: tls.VersionTLS12,
-	}), nil
+	}
+
+	if alpnDisabled {
+		return expcredentials.NewTLSWithALPNDisabled(cfg), nil
+	}
+	return credentials.NewTLS(cfg), nil
 }
 
 // newLandscapeHostConf extracts the information relevant to the agent from the LandscapeConfig
