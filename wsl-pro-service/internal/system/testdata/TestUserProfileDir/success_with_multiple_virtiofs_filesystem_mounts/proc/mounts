@@ -1,0 +1,3 @@
+drvfs /run/wsl/virtiofs-mounts/drvfs virtiofs rw,relatime 0 0
+drvfs /mnt/c virtiofs rw,noatime 0 0
+drvfs /mnt/d virtiofs rw,noatime 0 0

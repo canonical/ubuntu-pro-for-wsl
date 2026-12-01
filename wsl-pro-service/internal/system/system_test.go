@@ -241,7 +241,9 @@ func TestUserProfileDir(t *testing.T) {
 		"Success with cached cmd.exe path": {cachedCmdExe: true, wantCmdExeCache: true},
 
 		"Success with a single 9P filesystem mount":        {overrideProcMount: true, wantCmdExeCache: true},
+		"Success with a single virtiofs filesystem mount":  {overrideProcMount: true, wantCmdExeCache: true},
 		"Success with multiple 9P filesystem mounts":       {overrideProcMount: true, wantCmdExeCache: true},
+		"Success with multiple virtiofs filesystem mounts": {overrideProcMount: true, wantCmdExeCache: true},
 		"Success with multiple types of filesystem mounts": {overrideProcMount: true, wantCmdExeCache: true},
 
 		"Error finding cmd.exe because there is no /proc/mounts": {
