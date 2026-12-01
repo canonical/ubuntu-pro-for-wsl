@@ -35,6 +35,10 @@ type connection struct {
 
 // newConnection attempts to connect to the Landscape server, and blocks until the first
 // handshake is complete.
+//
+// Landscape servers support for ALPN, a TLS requirement of HTTP/2, is opt-in. If the server
+// rejects the connection for not negotiating ALPN, the connection is retried once with ALPN
+// verification disabled.
 func newConnection(ctx context.Context, d serviceData) (conn *connection, err error) {
 	defer decorate.OnError(&err, "could not connect to Landscape server")
 
@@ -43,32 +47,48 @@ func newConnection(ctx context.Context, d serviceData) (conn *connection, err er
 		return nil, err
 	}
 
-	// A context to control the Landscape client with (needed for as long as the connection lasts)
-	//#nosec G118 // cancel() is called somewhere else, not here.
-	ctx, cancel := context.WithCancel(ctx)
-
-	conn = &connection{
-		hostConf: conf,
-		ctx:      ctx,
-		cancel:   cancel,
+	conn, err = newConnectionAttempt(ctx, d, conf, false)
+	if err == nil || !isALPNRejection(err) {
+		return conn, err
 	}
 
-	creds, err := transportCredentials(ctx, conn.hostConf.sslPublicKey)
+	log.Infof(ctx, "Landscape: %s does not negotiate ALPN: reconnecting with ALPN verification disabled", conf.hostagentURL)
+
+	return newConnectionAttempt(ctx, d, conf, true)
+}
+
+// newConnectionAttempt builds a connection to the Landscape server described by conf and
+// blocks until the handshake is complete.
+//
+// If alpnDisabled is true, the connection does not verify that the server negotiates ALPN.
+func newConnectionAttempt(ctx context.Context, d serviceData, conf landscapeHostConf, alpnDisabled bool) (*connection, error) {
+	creds, err := transportCredentials(ctx, conf.sslPublicKey, alpnDisabled)
 	if err != nil {
 		return nil, err
 	}
 
-	grpcConn, err := grpc.NewClient(conn.hostConf.hostagentURL, grpc.WithTransportCredentials(creds))
+	grpcConn, err := grpc.NewClient(conf.hostagentURL, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, err
 	}
 	log.Infof(ctx, "Landscape: connecting to %s", grpcConn.CanonicalTarget())
-	conn.grpcConn = grpcConn
+
+	// A context to control the Landscape client with (needed for as long as the connection lasts)
+	//#nosec G118 // cancel() is called when the connection tears down.
+	ctx, cancel := context.WithCancel(ctx)
+	conn := &connection{
+		hostConf: conf,
+		ctx:      ctx,
+		cancel:   cancel,
+		grpcConn: grpcConn,
+	}
 
 	cl := landscapeapi.NewLandscapeHostAgentClient(grpcConn)
 
 	client, err := cl.Connect(ctx)
 	if err != nil {
+		// conn owns the context and the gRPC connection: let it release both.
+		conn.disconnect()
 		return nil, err
 	}
 	conn.grpcClient = client
@@ -95,8 +115,7 @@ func newConnection(ctx context.Context, d serviceData) (conn *connection, err er
 	// we don't lose information.
 	if err := handshake(ctx, d, conn); err != nil {
 		conn.disconnect()
-		err = errors.Join(err, <-conn.commandErrs)
-		return nil, err
+		return nil, errors.Join(err, <-conn.commandErrs)
 	}
 
 	return conn, nil
