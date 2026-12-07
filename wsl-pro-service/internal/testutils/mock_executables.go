@@ -99,6 +99,7 @@ const (
 	LandscapeDisableErr = "UP4W_LANDSCAPE_DISABLE_ERR"
 
 	WslpathErr              = "UP4W_WSLPATH_ERR"
+	WslpathUnmountedShare   = "UP4W_WSLPATH_UNMOUNTED_SHARE"
 	WslpathBadOutput        = "UP4W_WSLPATH_BAD_OUTPUT"
 	WslpathIncompleteOutput = "UP4W_WSLPATH_INCOMPLETE_OUTPUT"
 	EmptyUserprofileEnvVar  = "UP4W_EMPTY_USERPROFILE_ENV_VAR"
@@ -586,7 +587,7 @@ func WslPathMock(t *testing.T) {
 			}
 
 			// Real wslpath fails on Linux paths and unmounted shares alike, printing only the argument.
-			if (strings.HasPrefix(argv[1], "/") && !strings.HasPrefix(argv[1], "//")) || argv[1] == `\\server\unmounted-share\certificate` {
+			if (strings.HasPrefix(argv[1], "/") && !strings.HasPrefix(argv[1], "//")) || (envExists(WslpathUnmountedShare) && (strings.HasPrefix(argv[1], `\\`) || strings.HasPrefix(argv[1], "//"))) {
 				fmt.Fprintf(os.Stderr, "wslpath: %s\n", argv[1])
 				return exitError
 			}

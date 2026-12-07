@@ -624,6 +624,7 @@ func TestLandscapeEnable(t *testing.T) {
 		breakWriteConfig        bool
 		breakLandscapeConfigCmd bool
 		breakWSLPath            bool
+		failUncShare            bool
 		breakWSLDistroName      bool
 		noLandscapeGroup        bool
 
@@ -651,7 +652,7 @@ func TestLandscapeEnable(t *testing.T) {
 		"Error when failing to override the SSL certficate path": {breakWSLPath: true, wantErr: true},
 		"Error when the can not get WSL Distro name":             {breakWSLDistroName: true, wantErr: true},
 		"Error when the Landscape user does not exist":           {noLandscapeGroup: true, wantErr: true},
-		"Error when the UNC SSL certificate path is not mounted": {landscapeConfigFile: "unc_ssl_unmounted.conf", wantErr: true, wantErrContains: "may not be mounted in this instance"},
+		"Error when the UNC SSL certificate path is not mounted": {landscapeConfigFile: "unc_ssl_unmounted.conf", failUncShare: true, wantErr: true, wantErrContains: "may not be mounted in this instance"},
 	}
 
 	for name, tc := range testCases {
@@ -682,6 +683,10 @@ func TestLandscapeEnable(t *testing.T) {
 
 			if tc.breakWSLPath {
 				mock.SetControlArg(testutils.WslpathErr)
+			}
+
+			if tc.failUncShare {
+				mock.SetControlArg(testutils.WslpathUnmountedShare)
 			}
 
 			if tc.breakWSLDistroName {
@@ -860,6 +865,7 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 		breakWriteConfig        bool
 		breakLandscapeConfigCmd bool
 		breakWSLPath            bool
+		failUncShare            bool
 		breakWSLDistroName      bool
 		noLandscapeGroup        bool
 
@@ -894,7 +900,7 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 		"Error when failing to override the SSL certficate path": {breakWSLPath: true, wantErr: true},
 		"Error when the can not get WSL Distro name":             {breakWSLDistroName: true, wantErr: true},
 		"Error when the landscape user does not exist":           {noLandscapeGroup: true, wantErr: true},
-		"Error when the UNC SSL certificate path is not mounted": {systemLandscapeConfigFile: "unc_ssl_unmounted.conf", wantErr: true, wantErrContains: "may not be mounted in this instance"},
+		"Error when the UNC SSL certificate path is not mounted": {systemLandscapeConfigFile: "unc_ssl_unmounted.conf", failUncShare: true, wantErr: true, wantErrContains: "may not be mounted in this instance"},
 	}
 
 	for name, tc := range testCases {
@@ -914,6 +920,10 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 
 			if tc.breakWSLPath {
 				mock.SetControlArg(testutils.WslpathErr)
+			}
+
+			if tc.failUncShare {
+				mock.SetControlArg(testutils.WslpathUnmountedShare)
 			}
 
 			if tc.breakWSLDistroName {
