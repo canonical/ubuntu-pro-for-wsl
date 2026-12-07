@@ -58,8 +58,8 @@ func (m *SystemMock) CmdExe(ctx context.Context, path string, args ...string) *e
 	if code != exitOk {
 		// Print to stderr instead of stdout and exit with specified code.
 		//#nosec G204 // False positive because we control the args (constructed in the closure above).
-		return exec.CommandContext(ctx, "sh", "-c", fmt.Sprintf("echo '%s\r\n' %s >&2; exit %d", output, pipe, code))
+		return exec.CommandContext(ctx, "sh", "-c", fmt.Sprintf("printf '%%s\\n' '%s\r\n' %s >&2; exit %d", output, pipe, code))
 	}
 	//#nosec G204 // False positive because we control the args (constructed in the closure above).
-	return exec.CommandContext(ctx, "sh", "-c", fmt.Sprintf("echo '%s\r\n' %s ", output, pipe))
+	return exec.CommandContext(ctx, "sh", "-c", fmt.Sprintf("printf '%%s\\n' '%s\r\n' %s ", output, pipe))
 }
