@@ -869,8 +869,6 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 		breakWSLDistroName      bool
 		noLandscapeGroup        bool
 
-		normalizeTwice bool
-
 		wantNoLandscapeConfig    bool
 		wantNoLandscapeConfigCmd bool
 		wantErr                  bool
@@ -891,7 +889,6 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 		"Do not rerun landscape without modifications":                             {systemLandscapeConfigFile: "no_change_needed.conf", wantNoLandscapeConfigCmd: true},
 		"Do not rerun landscape due whitespace changes":                            {systemLandscapeConfigFile: "no_change_due_spaces.conf", wantNoLandscapeConfigCmd: true},
 		"No Landscape configuration means no landscape command nor config created": {systemLandscapeConfigFile: "-", wantNoLandscapeConfigCmd: true, wantNoLandscapeConfig: true},
-		"Do not rerun landscape nor change the config when normalizing twice":      {systemLandscapeConfigFile: "windows_ssl_only.conf", normalizeTwice: true},
 
 		"Error when the config file cannot be read":              {breakWriteConfig: true, wantErr: true},
 		"Error when the new config cannot be parsed":             {systemLandscapeConfigFile: "invalid_ini.conf", wantErr: true},
@@ -984,20 +981,43 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 
 			want := commontestutils.LoadWithUpdateFromGolden(t, got)
 			require.Equal(t, want, got, "Landscape executable did not receive the right config")
-
-			if tc.normalizeTwice {
-				require.NoError(t, os.Remove(exeProof), "Setup: could not remove the Landscape executable proof")
-
-				err = s.EnsureValidLandscapeConfig(ctx)
-				require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded when normalizing twice")
-				require.NoFileExists(t, exeProof, "Landscape executable should not run when normalizing twice")
-
-				secondContent, err := os.ReadFile(s.Path(system.LandscapeConfigPath))
-				require.NoErrorf(t, err, "could not read config file %q", s.Path(system.LandscapeConfigPath))
-				require.Equal(t, string(configFileContent), string(secondContent), "Normalizing twice should not change the config")
-			}
 		})
 	}
+}
+
+func TestEnsureValidLandscapeConfigIsIdempotent(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s, _ := testutils.MockSystem(t)
+
+	config, err := os.ReadFile(filepath.Join("testdata", "landscape.conf.d", "windows_ssl_only.conf"))
+	require.NoError(t, err, "Setup: could not load Landscape config fixture")
+
+	configPath := s.Path(system.LandscapeConfigPath)
+	err = os.MkdirAll(filepath.Dir(configPath), 0700)
+	require.NoError(t, err, "Setup: could not create Landscape config directory")
+	//#nosec G703 // This path is under the mock filesystem root; the test fixture is trusted.
+	err = os.WriteFile(configPath, config, 0600)
+	require.NoError(t, err, "Setup: could not write Landscape config")
+
+	err = s.EnsureValidLandscapeConfig(ctx)
+	require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded on the first run")
+
+	exeProof := s.Path("/.landscape-enabled")
+	require.FileExists(t, exeProof, "Landscape executable never ran on the first run")
+
+	firstContent, err := os.ReadFile(configPath)
+	require.NoErrorf(t, err, "could not read config file %q", configPath)
+	require.NoError(t, os.Remove(exeProof), "Setup: could not remove the Landscape executable proof")
+
+	err = s.EnsureValidLandscapeConfig(ctx)
+	require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded on the second run")
+	require.NoFileExists(t, exeProof, "Landscape executable should not run on the second run")
+
+	secondContent, err := os.ReadFile(configPath)
+	require.NoErrorf(t, err, "could not read config file %q", configPath)
+	require.Equal(t, string(firstContent), string(secondContent), "normalizing twice should not change the config")
 }
 
 func TestStrictUTF16Transform(t *testing.T) {
