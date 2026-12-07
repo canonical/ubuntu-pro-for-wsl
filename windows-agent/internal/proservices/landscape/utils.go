@@ -18,9 +18,11 @@ import (
 	"github.com/canonical/ubuntu-pro-for-wsl/windows-agent/internal/tasks"
 	"github.com/ubuntu/decorate"
 	"github.com/ubuntu/gowsl"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	expcredentials "google.golang.org/grpc/experimental/credentials"
+	"google.golang.org/grpc/status"
 	"gopkg.in/ini.v1"
 )
 
@@ -133,11 +135,9 @@ const alpnErrSubstring = "missing selected ALPN property"
 // isALPNRejection returns true if err is the gRPC handshake error meaning that the server
 // does not negotiate ALPN.
 func isALPNRejection(err error) bool {
-	if err == nil {
-		return false
-	}
-	// It's quite unfortunate that go-grpc doesn't provide a better way discriminate errors due lack of ALPN support.
-	return strings.Contains(err.Error(), alpnErrSubstring)
+	// It's quite unfortunate that go-grpc doesn't provide a better way to discriminate errors
+	// due to lack of ALPN support: only look at the message after the status code matched.
+	return status.Code(err) == codes.Unavailable && strings.Contains(err.Error(), alpnErrSubstring)
 }
 
 // transportCredentials reads the Landscape client config to check if a SSL public key is specified.
