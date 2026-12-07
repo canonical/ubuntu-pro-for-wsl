@@ -585,8 +585,8 @@ func WslPathMock(t *testing.T) {
 				return exitError
 			}
 
-			// Real wslpath fails on Linux paths, printing only the argument.
-			if strings.HasPrefix(argv[1], "/") && !strings.HasPrefix(argv[1], "//") {
+			// Real wslpath fails on Linux paths and unmounted shares alike, printing only the argument.
+			if (strings.HasPrefix(argv[1], "/") && !strings.HasPrefix(argv[1], "//")) || argv[1] == `\\server\unmounted-share\certificate` {
 				fmt.Fprintf(os.Stderr, "wslpath: %s\n", argv[1])
 				return exitError
 			}
@@ -598,10 +598,12 @@ func WslPathMock(t *testing.T) {
 			}
 
 			stdout, ok := map[string]string{
-				windowsUserProfileDir:           linuxUserProfileDir,
-				`D:\Users\TestUser\certificate`: filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
-				"D:/Users/TestUser/certificate": filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
-				"":                              cwd,
+				windowsUserProfileDir:                linuxUserProfileDir,
+				`D:\Users\TestUser\certificate`:      filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
+				`\\server\mounted-share\certificate`: "/mnt/mounted-share/certificate",
+				"//server/mounted-share/certificate": "/mnt/mounted-share/certificate",
+				"D:/Users/TestUser/certificate":      filepath.Join(defaultWindowsMount, "Users/TestUser/certificate"),
+				"":                                   cwd,
 			}[argv[1]]
 
 			if !ok {

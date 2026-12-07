@@ -208,7 +208,7 @@ func overrideSSLCertificate(ctx context.Context, s *System, section *ini.Section
 	cmd := s.backend.WslpathExecutable(ctx, "-ua", pathWindows)
 	out, err := runCommand(cmd)
 	if err != nil {
-		return false, fmt.Errorf("could not translate SSL certificate path %q to a WSL path: %v", pathWindows, err)
+		return false, fmt.Errorf("could not translate SSL certificate path %q to a WSL path, the drive or share may not be mounted in this instance: %v", pathWindows, err)
 	}
 
 	pathLinux := s.Path(strings.TrimSpace(string(out)))
