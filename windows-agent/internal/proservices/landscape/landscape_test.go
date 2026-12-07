@@ -91,6 +91,73 @@ func TestNew(t *testing.T) {
 	}
 }
 
+func TestIsALPNRejection(t *testing.T) {
+	t.Parallel()
+
+	// Produce the real gRPC error by performing an enforcing handshake against
+	// a server that does not negotiate ALPN: the test input tracks whatever
+	// gRPC actually emits, instead of hardcoding its message.
+	certPath := t.TempDir()
+	testutils.GenerateTempCertificate(t, certPath)
+
+	ctx := context.Background()
+
+	lis, server, _ := setUpLandscapeMockWithoutALPN(t, ctx, "localhost:", certPath, nil)
+	t.Cleanup(func() { lis.Close() })
+
+	//nolint:errcheck // We don't care about these errors
+	go server.Serve(lis)
+	t.Cleanup(server.Stop)
+
+	creds, err := landscape.TransportCredentials(ctx, filepath.Join(certPath, "cert.pem"), false)
+	require.NoError(t, err, "Setup: could not build the enforcing credentials")
+
+	cc, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(creds))
+	require.NoError(t, err, "Setup: could not create the gRPC client")
+	t.Cleanup(func() { cc.Close() })
+
+	_, alpnRejectionErr := landscapeapi.NewLandscapeHostAgentClient(cc).Connect(ctx)
+	require.Error(t, alpnRejectionErr, "Setup: enforcing handshake against a server without ALPN should fail")
+	require.Equal(t, codes.Unavailable, status.Code(alpnRejectionErr), "Setup: the rejection should surface as Unavailable")
+	require.Contains(t, alpnRejectionErr.Error(), landscape.ALPNErrSubstring, "Setup: the rejection should carry the gRPC ALPN marker. If this fails, gRPC has likely reworded its message, and the matcher in utils.go needs updating")
+
+	testCases := map[string]struct {
+		err  error
+		want bool
+	}{
+		"Success": {err: alpnRejectionErr, want: true},
+
+		// The fallback must not fire for errors that merely mention ALPN: the status code
+		// is checked before the message, so a hostile server cannot relax the client's
+		// credentials by sending the marker with any other status code.
+		"Error when the server fabricates the marker with another status code": {
+			err:  status.Error(codes.Internal, alpnRejectionErr.Error()),
+			want: false,
+		},
+		"Error when the error is not a gRPC status error": {
+			err:  errors.New(alpnRejectionErr.Error()),
+			want: false,
+		},
+		"Error when an Unavailable error is not an ALPN rejection": {
+			err:  status.Error(codes.Unavailable, `connection error: desc = "transport: Error while dialing: dial tcp 127.0.0.1:1: connect: connection refused"`),
+			want: false,
+		},
+		"Error when the handshake times out": {
+			err:  status.Error(codes.DeadlineExceeded, "context deadline exceeded"),
+			want: false,
+		},
+		"Error when there is no error": {want: false},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tc.want, landscape.IsALPNRejection(tc.err))
+		})
+	}
+}
+
 func TestConnect(t *testing.T) {
 	if wsl.MockAvailable() {
 		t.Parallel()
