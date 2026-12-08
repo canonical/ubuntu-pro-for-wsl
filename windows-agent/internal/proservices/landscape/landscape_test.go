@@ -91,6 +91,73 @@ func TestNew(t *testing.T) {
 	}
 }
 
+func TestIsALPNRejection(t *testing.T) {
+	t.Parallel()
+
+	// Produce the real gRPC error by performing an enforcing handshake against
+	// a server that does not negotiate ALPN: the test input tracks whatever
+	// gRPC actually emits, instead of hardcoding its message.
+	certPath := t.TempDir()
+	testutils.GenerateTempCertificate(t, certPath)
+
+	ctx := context.Background()
+
+	lis, server, _ := setUpLandscapeMockWithoutALPN(t, ctx, "localhost:", certPath, nil)
+	t.Cleanup(func() { lis.Close() })
+
+	//nolint:errcheck // We don't care about these errors
+	go server.Serve(lis)
+	t.Cleanup(server.Stop)
+
+	creds, err := landscape.TransportCredentials(ctx, filepath.Join(certPath, "cert.pem"), false)
+	require.NoError(t, err, "Setup: could not build the enforcing credentials")
+
+	cc, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(creds))
+	require.NoError(t, err, "Setup: could not create the gRPC client")
+	t.Cleanup(func() { cc.Close() })
+
+	_, alpnRejectionErr := landscapeapi.NewLandscapeHostAgentClient(cc).Connect(ctx)
+	require.Error(t, alpnRejectionErr, "Setup: enforcing handshake against a server without ALPN should fail")
+	require.Equal(t, codes.Unavailable, status.Code(alpnRejectionErr), "Setup: the rejection should surface as Unavailable")
+	require.Contains(t, alpnRejectionErr.Error(), landscape.ALPNErrSubstring, "Setup: the rejection should carry the gRPC ALPN marker. If this fails, gRPC has likely reworded its message, and the matcher in utils.go needs updating")
+
+	testCases := map[string]struct {
+		err  error
+		want bool
+	}{
+		"Success": {err: alpnRejectionErr, want: true},
+
+		// The fallback must not fire for errors that merely mention ALPN: the status code
+		// is checked before the message, so a hostile server cannot relax the client's
+		// credentials by sending the marker with any other status code.
+		"Error when the server fabricates the marker with another status code": {
+			err:  status.Error(codes.Internal, alpnRejectionErr.Error()),
+			want: false,
+		},
+		"Error when the error is not a gRPC status error": {
+			err:  errors.New(alpnRejectionErr.Error()),
+			want: false,
+		},
+		"Error when an Unavailable error is not an ALPN rejection": {
+			err:  status.Error(codes.Unavailable, `connection error: desc = "transport: Error while dialing: dial tcp 127.0.0.1:1: connect: connection refused"`),
+			want: false,
+		},
+		"Error when the handshake times out": {
+			err:  status.Error(codes.DeadlineExceeded, "context deadline exceeded"),
+			want: false,
+		},
+		"Error when there is no error": {want: false},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tc.want, landscape.IsALPNRejection(tc.err))
+		})
+	}
+}
+
 func TestConnect(t *testing.T) {
 	if wsl.MockAvailable() {
 		t.Parallel()
@@ -117,6 +184,7 @@ func TestConnect(t *testing.T) {
 
 		clientUsesTLS              bool
 		serverUsesTLS              bool
+		serverNoALPN               bool
 		breakLandscapeClientConfig bool
 
 		breakUIDFile bool
@@ -127,9 +195,10 @@ func TestConnect(t *testing.T) {
 		wantDistroSkipped bool
 		wantSingleMessage bool
 	}{
-		"Success":                         {},
-		"Success in non-first contact":    {uid: "123", wantSingleMessage: true},
-		"Success with an SSL certificate": {clientUsesTLS: true, serverUsesTLS: true},
+		"Success":                                          {},
+		"Success in non-first contact":                     {uid: "123", wantSingleMessage: true},
+		"Success with an SSL certificate":                  {clientUsesTLS: true, serverUsesTLS: true},
+		"Success with a server that does not support ALPN": {clientUsesTLS: true, serverUsesTLS: true, serverNoALPN: true},
 
 		// These tests are for the error cases when the error is logged but not returned
 		"Silent error when the config is empty":                   {wantNotConnected: true},
@@ -176,7 +245,12 @@ func TestConnect(t *testing.T) {
 				connErr = status.Error(tc.serverErrorCode, "Mock error")
 			}
 
-			lis, server, mockService := setUpLandscapeMock(t, ctx, "localhost:", p, connErr)
+			setUp := setUpLandscapeMock
+			if tc.serverNoALPN {
+				setUp = setUpLandscapeMockWithoutALPN
+			}
+
+			lis, server, mockService := setUp(t, ctx, "localhost:", p, connErr)
 			defer lis.Close()
 
 			conf := &mockConfig{
@@ -1103,11 +1177,7 @@ func setUpLandscapeMock(t *testing.T, ctx context.Context, addr string, certPath
 
 	var opts []grpc.ServerOption
 	if certPath != "" {
-		cert := filepath.Join(certPath, "cert.pem")
-		key := filepath.Join(certPath, "key.pem")
-
-		serverCert, err := tls.LoadX509KeyPair(cert, key)
-		require.NoError(t, err, "Setup: could not load Landscape mock server credentials")
+		serverCert := loadMockServerKeyPair(t, certPath)
 
 		config := &tls.Config{
 			Certificates: []tls.Certificate{serverCert},
@@ -1117,6 +1187,59 @@ func setUpLandscapeMock(t *testing.T, ctx context.Context, addr string, certPath
 
 		opts = append(opts, grpc.Creds(credentials.NewTLS(config)))
 	}
+
+	server, service = newLandscapeMockServer(t, grpcErr, opts...)
+
+	return lis, server, service
+}
+
+// setUpLandscapeMockWithoutALPN is like setUpLandscapeMock, but the server does not
+// negotiate ALPN, as Landscape servers that don't support it: TLS is terminated by the
+// listener, which advertises no application protocol.
+//
+//nolint:revive // Context goes after testing.T
+func setUpLandscapeMockWithoutALPN(t *testing.T, ctx context.Context, addr string, certPath string, grpcErr error) (lis net.Listener, server *grpc.Server, service *landscapemockservice.Service) {
+	t.Helper()
+
+	var cfg net.ListenConfig
+	rawLis, err := cfg.Listen(ctx, "tcp", addr)
+	require.NoError(t, err, "Setup: can't listen")
+
+	serverCert := loadMockServerKeyPair(t, certPath)
+
+	// No NextProtos: no application protocol is advertised, so none is negotiated.
+	tlsConfig := &tls.Config{
+		Certificates: []tls.Certificate{serverCert},
+		MinVersion:   tls.VersionTLS12,
+	}
+	lis = tls.NewListener(rawLis, tlsConfig)
+
+	// The gRPC server runs plaintext behind the TLS listener: it is handed no credentials,
+	// so gRPC never touches the TLS handshake and cannot advertise "h2" via NextProtos
+	// (as it otherwise always does in its credentials' applyDefaults). TLS below, gRPC
+	// above: exactly the shape of a Landscape server without ALPN support.
+	server, service = newLandscapeMockServer(t, grpcErr)
+
+	return lis, server, service
+}
+
+// loadMockServerKeyPair loads the mock Landscape server certificate and key from certPath.
+func loadMockServerKeyPair(t *testing.T, certPath string) tls.Certificate {
+	t.Helper()
+
+	cert := filepath.Join(certPath, "cert.pem")
+	key := filepath.Join(certPath, "key.pem")
+
+	serverCert, err := tls.LoadX509KeyPair(cert, key)
+	require.NoError(t, err, "Setup: could not load Landscape mock server credentials")
+
+	return serverCert
+}
+
+// newLandscapeMockServer returns a Landscape mock gRPC server and its service, logging to
+// the test output when the test fails.
+func newLandscapeMockServer(t *testing.T, grpcErr error, opts ...grpc.ServerOption) (server *grpc.Server, service *landscapemockservice.Service) {
+	t.Helper()
 
 	h := newSyncedTextHandler(&slog.HandlerOptions{Level: slog.LevelDebug})
 	service = landscapemockservice.New(landscapemockservice.WithLogger(slog.New(h)), landscapemockservice.WithConnectError(grpcErr))
@@ -1133,7 +1256,7 @@ func setUpLandscapeMock(t *testing.T, ctx context.Context, addr string, certPath
 	server = grpc.NewServer(opts...)
 	landscapeapi.RegisterLandscapeHostAgentServer(server, service)
 
-	return lis, server, service
+	return server, service
 }
 
 type syncedTextHandler struct {
