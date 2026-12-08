@@ -30,6 +30,17 @@ const (
 	mockIncompleteOutput                      // A mock that returns an incomplete value with no error (used for testing parsing errors due to missing fields)
 )
 
+func requireErrorContains(t *testing.T, err error, message string, want ...string) {
+	t.Helper()
+
+	require.Error(t, err, message)
+	for _, expected := range want {
+		if expected != "" {
+			require.ErrorContains(t, err, expected)
+		}
+	}
+}
+
 func TestNew(t *testing.T) {
 	t.Parallel()
 
@@ -344,11 +355,8 @@ func TestUserProfileDir(t *testing.T) {
 			got, err := system.UserProfileDir(context.Background())
 
 			if tc.wantErr {
-				require.Error(t, err, "Expected UserProfileDir to return an error, but returned %q instead", got)
+				requireErrorContains(t, err, "Expected UserProfileDir to return an error", tc.errContains...)
 				require.Empty(t, got, "Expected UserProfileDir to return an empty path on error")
-				for _, want := range tc.errContains {
-					require.ErrorContains(t, err, want)
-				}
 
 				// A populated cache proves that cmd.exe was found before the
 				// later command or profile-directory error occurred.
@@ -703,10 +711,7 @@ func TestLandscapeEnable(t *testing.T) {
 
 			err = s.LandscapeEnable(ctx, string(config))
 			if tc.wantErr {
-				require.Error(t, err, "LandscapeEnable should have returned an error")
-				if tc.wantErrContains != "" {
-					require.ErrorContains(t, err, tc.wantErrContains, "LandscapeEnable returned an unexpected error")
-				}
+				requireErrorContains(t, err, "LandscapeEnable should have returned an error", tc.wantErrContains)
 				return
 			}
 			require.NoError(t, err, "LandscapeEnable should have succeeded")
@@ -949,10 +954,7 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 
 			err := s.EnsureValidLandscapeConfig(ctx)
 			if tc.wantErr {
-				require.Error(t, err, "EnsureValidLandscapeConfig should have returned an error")
-				if tc.wantErrContains != "" {
-					require.ErrorContains(t, err, tc.wantErrContains, "EnsureValidLandscapeConfig returned an unexpected error")
-				}
+				requireErrorContains(t, err, "EnsureValidLandscapeConfig should have returned an error", tc.wantErrContains)
 				return
 			}
 			require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded")
