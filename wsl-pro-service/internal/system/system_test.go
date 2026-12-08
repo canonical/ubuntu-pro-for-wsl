@@ -30,6 +30,17 @@ const (
 	mockIncompleteOutput                      // A mock that returns an incomplete value with no error (used for testing parsing errors due to missing fields)
 )
 
+func requireErrorContains(t *testing.T, err error, message string, want ...string) {
+	t.Helper()
+
+	require.Error(t, err, message)
+	for _, expected := range want {
+		if expected != "" {
+			require.ErrorContains(t, err, expected)
+		}
+	}
+}
+
 func TestNew(t *testing.T) {
 	t.Parallel()
 
@@ -344,11 +355,8 @@ func TestUserProfileDir(t *testing.T) {
 			got, err := system.UserProfileDir(context.Background())
 
 			if tc.wantErr {
-				require.Error(t, err, "Expected UserProfileDir to return an error, but returned %q instead", got)
+				requireErrorContains(t, err, "Expected UserProfileDir to return an error", tc.errContains...)
 				require.Empty(t, got, "Expected UserProfileDir to return an empty path on error")
-				for _, want := range tc.errContains {
-					require.ErrorContains(t, err, want)
-				}
 
 				// A populated cache proves that cmd.exe was found before the
 				// later command or profile-directory error occurred.
@@ -624,15 +632,19 @@ func TestLandscapeEnable(t *testing.T) {
 		breakWriteConfig        bool
 		breakLandscapeConfigCmd bool
 		breakWSLPath            bool
+		failUncShare            bool
 		breakWSLDistroName      bool
 		noLandscapeGroup        bool
 
-		wantErr bool
+		wantErr         bool
+		wantErrContains string
 	}{
-		"Appends any required fields - no ssl":                      {landscapeConfigFile: "minimal.conf"},
-		"Transform Windows SSL certificate path":                    {landscapeConfigFile: "windows_ssl_only.conf"},
-		"Transform Windows SSL certificate path with forward slash": {landscapeConfigFile: "windows_ssl_only_forward_slash.conf"},
-		"Refresh computer_title if changed":                         {landscapeConfigFile: "old_computer_title.conf"},
+		"Appends any required fields - no ssl":                            {landscapeConfigFile: "minimal.conf"},
+		"Transform Windows SSL certificate path":                          {landscapeConfigFile: "windows_ssl_only.conf"},
+		"Transform Windows SSL certificate path with forward slash":       {landscapeConfigFile: "windows_ssl_only_forward_slash.conf"},
+		"Refresh computer_title if changed":                               {landscapeConfigFile: "old_computer_title.conf"},
+		"Transform mounted UNC SSL certificate path":                      {landscapeConfigFile: "unc_ssl_mounted.conf"},
+		"Transform mounted UNC SSL certificate path with forward slashes": {landscapeConfigFile: "unc_ssl_mounted_forward_slash.conf"},
 
 		"Regular with additional keys":            {landscapeConfigFile: "regular.conf"},
 		"Do not modify other sections and keys":   {landscapeConfigFile: "regular_with_extra_keys.conf"},
@@ -648,6 +660,7 @@ func TestLandscapeEnable(t *testing.T) {
 		"Error when failing to override the SSL certficate path": {breakWSLPath: true, wantErr: true},
 		"Error when the can not get WSL Distro name":             {breakWSLDistroName: true, wantErr: true},
 		"Error when the Landscape user does not exist":           {noLandscapeGroup: true, wantErr: true},
+		"Error when the UNC SSL certificate path is not mounted": {landscapeConfigFile: "unc_ssl_unmounted.conf", failUncShare: true, wantErr: true, wantErrContains: "may not be mounted in this instance"},
 	}
 
 	for name, tc := range testCases {
@@ -680,6 +693,10 @@ func TestLandscapeEnable(t *testing.T) {
 				mock.SetControlArg(testutils.WslpathErr)
 			}
 
+			if tc.failUncShare {
+				mock.SetControlArg(testutils.WslpathUnmountedShare)
+			}
+
 			if tc.breakWSLDistroName {
 				mock.SetControlArg(testutils.WslpathErr)
 				mock.WslDistroNameEnvEnabled = false
@@ -694,7 +711,7 @@ func TestLandscapeEnable(t *testing.T) {
 
 			err = s.LandscapeEnable(ctx, string(config))
 			if tc.wantErr {
-				require.Error(t, err, "LandscapeEnable should have returned an error")
+				requireErrorContains(t, err, "LandscapeEnable should have returned an error", tc.wantErrContains)
 				return
 			}
 			require.NoError(t, err, "LandscapeEnable should have succeeded")
@@ -853,18 +870,22 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 		breakWriteConfig        bool
 		breakLandscapeConfigCmd bool
 		breakWSLPath            bool
+		failUncShare            bool
 		breakWSLDistroName      bool
 		noLandscapeGroup        bool
 
 		wantNoLandscapeConfig    bool
 		wantNoLandscapeConfigCmd bool
 		wantErr                  bool
+		wantErrContains          string
 	}{
-		"Appends any required fields - no ssl":                      {systemLandscapeConfigFile: "minimal.conf"},
-		"Transform Windows SSL certificate path":                    {systemLandscapeConfigFile: "windows_ssl_only.conf"},
-		"Transform Windows SSL certificate path with forward slash": {systemLandscapeConfigFile: "windows_ssl_only_forward_slash.conf"},
-		"Do not transform Windows SSL certificate empty path":       {systemLandscapeConfigFile: "windows_ssl_empty.conf", wantNoLandscapeConfigCmd: true},
-		"Refresh computer_title if changed":                         {systemLandscapeConfigFile: "old_computer_title.conf"},
+		"Appends any required fields - no ssl":                            {systemLandscapeConfigFile: "minimal.conf"},
+		"Transform Windows SSL certificate path":                          {systemLandscapeConfigFile: "windows_ssl_only.conf"},
+		"Transform Windows SSL certificate path with forward slash":       {systemLandscapeConfigFile: "windows_ssl_only_forward_slash.conf"},
+		"Do not transform Windows SSL certificate empty path":             {systemLandscapeConfigFile: "windows_ssl_empty.conf", wantNoLandscapeConfigCmd: true},
+		"Refresh computer_title if changed":                               {systemLandscapeConfigFile: "old_computer_title.conf"},
+		"Transform mounted UNC SSL certificate path":                      {systemLandscapeConfigFile: "unc_ssl_mounted.conf"},
+		"Transform mounted UNC SSL certificate path with forward slashes": {systemLandscapeConfigFile: "unc_ssl_mounted_forward_slash.conf"},
 
 		"Regular with additional keys":            {systemLandscapeConfigFile: "regular.conf"},
 		"Do not modify other sections and keys":   {systemLandscapeConfigFile: "regular_with_extra_keys.conf"},
@@ -881,6 +902,7 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 		"Error when failing to override the SSL certficate path": {breakWSLPath: true, wantErr: true},
 		"Error when the can not get WSL Distro name":             {breakWSLDistroName: true, wantErr: true},
 		"Error when the landscape user does not exist":           {noLandscapeGroup: true, wantErr: true},
+		"Error when the UNC SSL certificate path is not mounted": {systemLandscapeConfigFile: "unc_ssl_unmounted.conf", failUncShare: true, wantErr: true, wantErrContains: "may not be mounted in this instance"},
 	}
 
 	for name, tc := range testCases {
@@ -900,6 +922,10 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 
 			if tc.breakWSLPath {
 				mock.SetControlArg(testutils.WslpathErr)
+			}
+
+			if tc.failUncShare {
+				mock.SetControlArg(testutils.WslpathUnmountedShare)
 			}
 
 			if tc.breakWSLDistroName {
@@ -928,7 +954,7 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 
 			err := s.EnsureValidLandscapeConfig(ctx)
 			if tc.wantErr {
-				require.Error(t, err, "EnsureValidLandscapeConfig should have returned an error")
+				requireErrorContains(t, err, "EnsureValidLandscapeConfig should have returned an error", tc.wantErrContains)
 				return
 			}
 			require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded")
@@ -959,6 +985,41 @@ func TestEnsureValidLandscapeConfig(t *testing.T) {
 			require.Equal(t, want, got, "Landscape executable did not receive the right config")
 		})
 	}
+}
+
+func TestEnsureValidLandscapeConfigIsIdempotent(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	s, _ := testutils.MockSystem(t)
+
+	config, err := os.ReadFile(filepath.Join("testdata", "landscape.conf.d", "windows_ssl_only.conf"))
+	require.NoError(t, err, "Setup: could not load Landscape config fixture")
+
+	configPath := s.Path(system.LandscapeConfigPath)
+	err = os.MkdirAll(filepath.Dir(configPath), 0700)
+	require.NoError(t, err, "Setup: could not create Landscape config directory")
+	//#nosec G703 // This path is under the mock filesystem root; the test fixture is trusted.
+	err = os.WriteFile(configPath, config, 0600)
+	require.NoError(t, err, "Setup: could not write Landscape config")
+
+	err = s.EnsureValidLandscapeConfig(ctx)
+	require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded on the first run")
+
+	exeProof := s.Path("/.landscape-enabled")
+	require.FileExists(t, exeProof, "Landscape executable never ran on the first run")
+
+	firstContent, err := os.ReadFile(configPath)
+	require.NoErrorf(t, err, "could not read config file %q", configPath)
+	require.NoError(t, os.Remove(exeProof), "Setup: could not remove the Landscape executable proof")
+
+	err = s.EnsureValidLandscapeConfig(ctx)
+	require.NoError(t, err, "EnsureValidLandscapeConfig should have succeeded on the second run")
+	require.NoFileExists(t, exeProof, "Landscape executable should not run on the second run")
+
+	secondContent, err := os.ReadFile(configPath)
+	require.NoErrorf(t, err, "could not read config file %q", configPath)
+	require.Equal(t, string(firstContent), string(secondContent), "normalizing twice should not change the config")
 }
 
 func TestStrictUTF16Transform(t *testing.T) {
