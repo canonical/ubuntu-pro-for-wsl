@@ -63,7 +63,7 @@ dependencies:
   window_manager: ^0.5.2
   windows_single_instance: ^1.1.0
   wizard_router: ^1.4.0
-  yaru: ^11.0.0
+  yaru: ^12.0.0
 
 dev_dependencies:
   build_runner: ^2.16.2
@@ -84,7 +84,7 @@ dev_dependencies:
   protobuf: ^6.1.0
   stack_trace: ^1.12.2
   url_launcher_platform_interface: ^2.3.2
-  yaru_test: ^0.3.3
+  yaru_test: ^1.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
