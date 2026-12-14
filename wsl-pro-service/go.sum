@@ -1,7 +1,7 @@
-github.com/canonical/ubuntu-pro-for-wsl/agentapi v0.0.0-20261106144740-ca423abc4691 h1:PT+wt4rtAg8Zv5omGNy+YzkOYDJ1XWIewwWDIN2kaWA=
-github.com/canonical/ubuntu-pro-for-wsl/agentapi v0.0.0-20261106144740-ca423abc4691/go.mod h1:udHJwrQGqFH4UOcdfrQRuQcF/lKyhAMP5W4TIvYM9Ug=
-github.com/canonical/ubuntu-pro-for-wsl/common v0.0.0-20261207203106-2a53c9906907 h1:XvmKYoj7zQYQa6jOgIKATyfkM7ZX4e55ltlwuRZU9dY=
-github.com/canonical/ubuntu-pro-for-wsl/common v0.0.0-20261207203106-2a53c9906907/go.mod h1:HCVNU8/qz9FqOHewdBTlwRKIYiX7DhHMmQMIeGxXC+k=
+github.com/canonical/ubuntu-pro-for-wsl/agentapi v0.0.0-20261214195430-e4a842551f63 h1:IZzWrQDv2gX2cX4uKnk7fGoR7EocAW8rJDwz3/S0T5A=
+github.com/canonical/ubuntu-pro-for-wsl/agentapi v0.0.0-20261214195430-e4a842551f63/go.mod h1:qbvAVKQN80mySemdpgW5cvHVmK167lhAY9KPUQyPdhc=
+github.com/canonical/ubuntu-pro-for-wsl/common v0.0.0-20261214195430-e4a842551f63 h1:k+e72I2o9W3M+iRbXfa4Zdws1h+pefqb0BIZ8KTQjrU=
+github.com/canonical/ubuntu-pro-for-wsl/common v0.0.0-20261214195430-e4a842551f63/go.mod h1:s1/Ph1abN2WCIAqq3EAatLx5gm6DAJjLMj36AfM5L+U=
 github.com/coreos/go-systemd v0.0.0-20191104093116-d3cd4ed1dbcf h1:iW4rZ826su+pqaw19uhpSCzhj44qo35pNgKFGqzDKkU=
 github.com/coreos/go-systemd v0.0.0-20191104093116-d3cd4ed1dbcf/go.mod h1:F5haX7vjVVG0kc13fIWeqUViNPyEJxv/OmvnBo0Yme4=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
