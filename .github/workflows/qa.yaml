@@ -77,6 +77,33 @@ jobs:
         working-directory: ${{ matrix.subproject }}
         run: |
           dart pub global activate protoc_plugin
+      # TODO: Revert this workaround once desktop-engineering fixes go/generate
+      # (https://github.com/canonical/desktop-engineering), which runs unzip on
+      # Windows even though Git for Windows no longer ships it.
+      - name: Provide unzip on Windows
+        if: matrix.os == 'windows'
+        shell: bash
+        run: |
+          set -eu
+          shim_dir="$(cygpath -u "$RUNNER_TEMP")/unzip-shim"
+          mkdir -p "$shim_dir"
+          cat > "$shim_dir/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          set -eu
+          dir=.
+          archive=
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              -d) dir="$2"; shift 2 ;;
+              -o|-q|-qq) shift ;;
+              -*) shift ;;
+              *) archive="$1"; shift ;;
+            esac
+          done
+          "/c/Program Files/7-Zip/7z.exe" x -y "-o$(cygpath -w "$dir")" "$archive" >/dev/null
+          EOF
+          chmod +x "$shim_dir/unzip"
+          echo "$shim_dir" >> "$GITHUB_PATH"
       - name: Quality check
         uses: canonical/desktop-engineering/gh-actions/go/code-sanity@v2
         with:
